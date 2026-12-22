@@ -1,0 +1,464 @@
+// Everything drawn over the world: the lap and cup band, the position band, the item slot, the
+// minimap with a dot per kart, the slipstream and paint labels, the countdown, the title screen's
+// cup and item board, the finish banner and the results with the podium, the table and the cup
+// standings. Text is sized from the window width, so at 1280 wide every HUD label is 32 pixels or
+// more, white or yellow with a dark stroke, on a dark band that keeps it off the bright ground.
+
+import { CUPS, thumbnailOutline } from './tracks-eight-circuits-four-cups.js';
+import { ITEMS, ITEM_BY_KEY, drawItemIcon, itemName } from './items-twelve-pickups.js';
+import { cupStandings, ordinal } from './race-laps-position-finish.js';
+
+const FONT = '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif';
+
+/** A dark band under HUD text, so no label ever sits on bright ground. */
+export function band(ctx, x, y, width, height, alpha = 0.78) {
+  ctx.fillStyle = `rgba(7,11,22,${alpha})`;
+  ctx.beginPath();
+  const r = Math.min(14, height / 2);
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  ctx.lineTo(x + r, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+/** Text with a dark stroke, so it reads over any ground. */
+export function hudText(ctx, text, x, y, size, color, options = {}) {
+  ctx.save();
+  ctx.font = `bold ${size}px ${FONT}`;
+  ctx.textAlign = options.align || 'left';
+  ctx.textBaseline = options.baseline || 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(3, size * 0.2);
+  ctx.strokeStyle = options.stroke || 'rgba(5,8,16,0.92)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+/** How wide a piece of HUD text is, for laying a row out. */
+export function textWidth(ctx, text, size) {
+  ctx.save();
+  ctx.font = `bold ${size}px ${FONT}`;
+  const width = ctx.measureText(text).width;
+  ctx.restore();
+  return width;
+}
+
+/** The lap band: lap count, circuit name, cup and circuit numbers. */
+export function drawLapBand(ctx, world, x, y, u) {
+  const track = world.track;
+  const lap = Math.min(world.player.lap, world.race.lapTotal);
+  band(ctx, x, y, 372 * u, 134 * u);
+  hudText(ctx, `LAP ${lap}/${world.race.lapTotal}`, x + 18 * u, y + 36 * u, 46 * u, '#ffe94d');
+  hudText(ctx, track.name, x + 18 * u, y + 80 * u, 34 * u, '#ffffff');
+  hudText(ctx, `CUP ${track.cup + 1}/4   CIRCUIT ${track.circuit}/8`, x + 18 * u, y + 114 * u, 32 * u, '#8ef0ff');
+}
+
+/** The position band: the player's place out of twelve. */
+export function drawPositionBand(ctx, world, x, y, u) {
+  const place = world.player.position || world.karts.length;
+  band(ctx, x, y, 244 * u, 118 * u);
+  hudText(ctx, `P${place}/${world.karts.length}`, x + 228 * u, y + 50 * u, 58 * u, '#ffe94d', { align: 'right' });
+  hudText(ctx, 'POSITION', x + 228 * u, y + 92 * u, 32 * u, '#ffffff', { align: 'right' });
+}
+
+/** The live order from P1 to P12, as a panel of two columns beside the grid. */
+export function drawOrderPanel(ctx, world, x, y, u) {
+  const order = world.race.order;
+  band(ctx, x, y, 336 * u, 234 * u);
+  hudText(ctx, 'ORDER', x + 14 * u, y + 22 * u, 32 * u, '#8ef0ff');
+  for (let i = 0; i < order.length; i += 1) {
+    const kart = order[i];
+    const column = i < 6 ? 0 : 1;
+    const row = i % 6;
+    const cx = x + 16 * u + column * 160 * u;
+    const cy = y + 52 * u + row * 32 * u;
+    ctx.fillStyle = kart.color;
+    ctx.beginPath();
+    ctx.arc(cx + 8 * u, cy, 8 * u, 0, Math.PI * 2);
+    ctx.fill();
+    hudText(ctx, `P${i + 1} #${kart.number}`, cx + 22 * u, cy, 32 * u, kart.isPlayer ? '#ffe94d' : '#ffffff');
+  }
+}
+
+/** The item slot: the held item's icon and its name, or EMPTY. */
+export function drawItemSlot(ctx, world, x, y, u) {
+  const kart = world.player;
+  const key = kart.item;
+  const item = key === null ? null : ITEM_BY_KEY.get(key);
+  const width = 404 * u;
+  const height = 106 * u;
+  band(ctx, x, y, width, height);
+  const boxSize = 78 * u;
+  const boxX = x + 14 * u;
+  const boxY = y + 14 * u;
+  ctx.fillStyle = item === null ? 'rgba(255,255,255,0.06)' : `${item.color}33`;
+  ctx.beginPath();
+  ctx.arc(boxX + boxSize / 2, boxY + boxSize / 2, boxSize / 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = item === null ? 'rgba(255,255,255,0.3)' : item.color;
+  ctx.lineWidth = 4 * u;
+  ctx.beginPath();
+  ctx.arc(boxX + boxSize / 2, boxY + boxSize / 2, boxSize / 2, 0, Math.PI * 2);
+  ctx.stroke();
+  if (key !== null) {
+    const pulse = 1 + Math.sin(world.t * 8) * 0.04;
+    drawItemIcon(ctx, key, boxX + boxSize / 2, boxY + boxSize / 2, boxSize * 0.64 * pulse);
+  }
+  hudText(ctx, 'ITEM', x + 104 * u, y + 26 * u, 32 * u, '#8ef0ff');
+  hudText(ctx, itemName(key), x + 104 * u, y + 64 * u, 34 * u, item === null ? '#9aa7b8' : '#ffe94d');
+  hudText(ctx, 'SPACE / MOUSE', x + 104 * u, y + 92 * u, 32 * u, '#c8d6e5');
+}
+
+/** The minimap: the circuit's outline, a dot per kart and a ring on the player. */
+export function drawMinimap(ctx, world, x, y, width, height, u) {
+  band(ctx, x, y, width, height);
+  hudText(ctx, 'MINIMAP', x + 14 * u, y + 24 * u, 32 * u, '#8ef0ff');
+  const mapX = x + 12 * u;
+  const mapY = y + 40 * u;
+  const mapW = width - 24 * u;
+  const mapH = height - 52 * u;
+  const track = world.track;
+  const points = thumbnailOutline(track, mapW, mapH);
+  ctx.save();
+  ctx.translate(mapX, mapY);
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  ctx.fillRect(0, 0, mapW, mapH);
+  ctx.strokeStyle = track.palette.road;
+  ctx.lineWidth = 9 * u;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i][0], points[i][1]);
+  ctx.stroke();
+  ctx.strokeStyle = track.palette.curbA;
+  ctx.lineWidth = 2 * u;
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i][0], points[i][1]);
+  ctx.stroke();
+  const { minX, maxX, minY, maxY } = track.bounds;
+  const scale = Math.min((mapW - 12) / (maxX - minX), (mapH - 12) / (maxY - minY));
+  const offX = (mapW - (maxX - minX) * scale) / 2 - minX * scale;
+  const offY = (mapH - (maxY - minY) * scale) / 2 - minY * scale;
+  const startX = track.xs[0] * scale + offX;
+  const startY = track.ys[0] * scale + offY;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(startX - 3 * u, startY - 6 * u, 6 * u, 12 * u);
+  for (let i = 0; i < world.karts.length; i += 1) {
+    const kart = world.karts[i];
+    const px = kart.x * scale + offX;
+    const py = kart.y * scale + offY;
+    ctx.fillStyle = kart.color;
+    ctx.beginPath();
+    ctx.arc(px, py, (kart.isPlayer ? 5.5 : 4) * u, 0, Math.PI * 2);
+    ctx.fill();
+    if (kart.isPlayer) {
+      ctx.strokeStyle = '#ffe94d';
+      ctx.lineWidth = 2.5 * u;
+      ctx.beginPath();
+      ctx.arc(px, py, 9 * u, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/** The slipstream and paint labels, centred above the pack. */
+export function drawStatusLabels(ctx, world, centerX, top, u, size = 38) {
+  const kart = world.player;
+  let y = top;
+  if (kart.slipstream) {
+    hudText(ctx, 'SLIPSTREAM +50%', centerX, y, size * u, '#ffe94d', { align: 'center' });
+    y += (size + 4) * u;
+  }
+  if (kart.paintEffect === 'own') {
+    hudText(ctx, 'OWN PAINT +18%', centerX, y, 32 * u, '#8ef0ff', { align: 'center' });
+  } else if (kart.paintEffect === 'rival') {
+    hudText(ctx, 'RIVAL PAINT -28%', centerX, y, 32 * u, '#ff7a8a', { align: 'center' });
+  }
+}
+
+/** The paint gauge: the drift charge and the paint cells the kart has laid. */
+export function drawPaintGauge(ctx, world, centerX, y, u) {
+  const kart = world.player;
+  const width = 430 * u;
+  const height = 62 * u;
+  const x = centerX - width / 2;
+  band(ctx, x, y, width, height, 0.7);
+  hudText(ctx, 'PAINT DRIFT', x + 14 * u, y + 20 * u, 32 * u, '#ffffff');
+  hudText(ctx, `${kart.paintCells} CELLS`, x + width - 14 * u, y + 20 * u, 32 * u, '#8ef0ff', { align: 'right' });
+  const barX = x + 14 * u;
+  const barY = y + 40 * u;
+  const barW = width - 28 * u;
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.fillRect(barX, barY, barW, 12 * u);
+  ctx.fillStyle = kart.color;
+  ctx.fillRect(barX, barY, barW * kart.driftCharge, 12 * u);
+}
+
+/** The ink a rival's cloud leaves on the player's screen. */
+export function drawInkOverlay(ctx, world) {
+  const kart = world.player;
+  if (kart.ink <= 0) return;
+  const alpha = Math.min(0.85, kart.ink * 0.7);
+  ctx.save();
+  ctx.fillStyle = `rgba(38,10,60,${alpha})`;
+  for (let blob = 0; blob < 7; blob += 1) {
+    const x = world.width * (0.12 + ((blob * 0.137 + 0.05) % 0.8));
+    const y = world.height * (0.15 + ((blob * 0.211 + 0.1) % 0.7));
+    ctx.beginPath();
+    ctx.arc(x, y, world.width * (0.05 + (blob % 3) * 0.02), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** The 3, 2, 1 and GO of the countdown, above the pack so the grid stays visible. */
+export function drawCountdown(ctx, world) {
+  const race = world.race;
+  const u = world.width / 1280;
+  let label = '';
+  if (race.state === 'countdown') {
+    label = String(Math.max(1, Math.ceil(race.countdown - 0.9)));
+  } else if (race.goTimer > 0) {
+    label = 'GO!';
+  }
+  if (label === '') return;
+  hudText(ctx, label, world.width / 2, world.height * 0.17, 104 * u, label === 'GO!' ? '#8ef0ff' : '#ffe94d', { align: 'center', stroke: 'rgba(5,8,16,0.95)' });
+}
+
+/** One small track thumbnail: its own outline and colours, with its circuit number. */
+export function drawTrackThumb(ctx, track, x, y, width, height, u, highlighted, numbered = true) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = track.palette.ground;
+  ctx.fillRect(0, 0, width, height);
+  const points = thumbnailOutline(track, width, height);
+  ctx.strokeStyle = track.palette.road;
+  ctx.lineWidth = Math.max(3, 5 * u);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i][0], points[i][1]);
+  ctx.stroke();
+  ctx.strokeStyle = track.palette.curbA;
+  ctx.lineWidth = Math.max(1.5, 1.6 * u);
+  ctx.stroke();
+  ctx.strokeStyle = highlighted ? '#ffe94d' : 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = (highlighted ? 3 : 2) * u;
+  ctx.strokeRect(0, 0, width, height);
+  if (numbered) hudText(ctx, `${track.circuit}`, x + 5 * u, y + height - 14 * u, 32 * u, '#ffffff');
+  ctx.restore();
+}
+
+/**
+ * The cup and item board: four cups of two circuits with their thumbnails, and the twelve items
+ * with their names. `compact` fits it in a card over the race, otherwise it fills a screen.
+ */
+export function drawSelectPanel(ctx, world, x, y, width, height, u, compact, columns = compact ? 2 : 6) {
+  band(ctx, x, y, width, height, compact ? 0.92 : 0.84);
+  hudText(ctx, '8 CIRCUITS   4 CUPS   12 ITEMS', x + 14 * u, y + 22 * u, 32 * u, '#8ef0ff');
+  const rowHeight = compact ? 34 * u : 58 * u;
+  const thumbW = compact ? 96 * u : 138 * u;
+  const thumbH = compact ? 30 * u : 44 * u;
+  let rowY = y + 40 * u;
+  for (let cupIndex = 0; cupIndex < CUPS.length; cupIndex += 1) {
+    const cup = CUPS[cupIndex];
+    const label = `CUP ${cupIndex + 1} ${cup.name}`;
+    hudText(ctx, label, x + 14 * u, rowY + thumbH / 2, 32 * u, cup.color);
+    const startX = x + 14 * u + textWidth(ctx, label, 32 * u) + 12 * u;
+    for (let slot = 0; slot < cup.tracks.length; slot += 1) {
+      const track = world.allTracks[cup.tracks[slot]];
+      const thumbX = startX + slot * (thumbW + 8 * u);
+      if (Array.isArray(world.thumbHits)) world.thumbHits.push({ track: track.index, x: thumbX, y: rowY, w: thumbW, h: thumbH });
+      drawTrackThumb(ctx, track, thumbX, rowY, thumbW, thumbH, u, track.index === world.track.index, !compact);
+    }
+    rowY += rowHeight;
+  }
+  const itemTop = rowY + 6 * u;
+  const columnWidth = (width - 28 * u) / columns;
+  const itemRowHeight = compact ? 29 * u : 46 * u;
+  for (let i = 0; i < ITEMS.length; i += 1) {
+    const column = i % columns;
+    const row = Math.floor(i / columns);
+    const ix = x + 14 * u + column * columnWidth;
+    const iy = itemTop + row * itemRowHeight;
+    drawItemIcon(ctx, ITEMS[i].key, ix + 13 * u, iy + 14 * u, 25 * u);
+    hudText(ctx, ITEMS[i].name, ix + 31 * u, iy + 14 * u, 32 * u, '#ffffff');
+  }
+  return itemTop + Math.ceil(ITEMS.length / columns) * itemRowHeight;
+}
+
+/** The title screen: name, the board, the controls and the circuits. */
+export function drawTitleScreen(ctx, world) {
+  const u = world.width / 1280;
+  world.thumbHits = [];
+  ctx.save();
+  ctx.fillStyle = 'rgba(4,7,16,0.62)';
+  ctx.fillRect(0, 0, world.width, world.height);
+  hudText(ctx, 'PRISM TIDE KART GRAND PRIX', world.width / 2, 56 * u, 62 * u, '#ffe94d', { align: 'center' });
+  hudText(ctx, '8 TRACKS   12 KARTS   12 ITEMS   4 CUPS   PAINT DRIFT', world.width / 2, 102 * u, 32 * u, '#8ef0ff', { align: 'center' });
+  const panelX = 22 * u;
+  const panelY = 112 * u;
+  const panelW = world.width * 0.58;
+  const panelH = world.height - panelY - 10 * u;
+  drawSelectPanel(ctx, world, panelX, panelY, panelW, panelH, u, true, 2);
+  const sideX = panelX + panelW + 14 * u;
+  const sideW = world.width - sideX - 22 * u;
+  band(ctx, sideX, panelY, sideW, panelH);
+  hudText(ctx, 'HOW TO RACE', sideX + 14 * u, panelY + 26 * u, 34 * u, '#ffe94d');
+  const lines = [
+    'ARROWS OR WASD  DRIVE',
+    'SHIFT OR LEFT MOUSE',
+    'DRIFT',
+    'SPACE OR RIGHT MOUSE',
+    'ITEM',
+    'ENTER OR CLICK  START',
+    'DRIFT PAINTS COLOUR',
+    'DRAFT BEHIND  +50%',
+  ];
+  for (let i = 0; i < lines.length; i += 1) {
+    hudText(ctx, lines[i], sideX + 14 * u, panelY + 58 * u + i * 34 * u, 32 * u, '#ffffff');
+  }
+  ctx.restore();
+}
+
+/** The finish banner: the player's place, big, in the frame's clear corner. */
+export function drawFinishBanner(ctx, world, x, y, width, u) {
+  const place = world.player.place || 1;
+  band(ctx, x, y, width, 100 * u, 0.84);
+  hudText(ctx, ordinal(place), x + 16 * u, y + 36 * u, 52 * u, '#ffe94d');
+  hudText(ctx, `P${place}/${world.karts.length}`, x + width - 16 * u, y + 36 * u, 44 * u, '#8ef0ff', { align: 'right' });
+  hudText(ctx, place === 1 ? 'YOU WIN' : 'FINISHED', x + 16 * u, y + 76 * u, 34 * u, '#ffffff');
+}
+
+/** The results: podium for the top three, the table for all twelve and the cup standings. */
+export function drawResultsPanel(ctx, world, x, y, width, height, u) {
+  band(ctx, x, y, width, height, 0.93);
+  const track = world.track;
+  hudText(ctx, `RESULTS  CUP ${track.cup + 1} RACE ${world.race.raceInCup} OF 2`, x + 16 * u, y + 22 * u, 32 * u, '#8ef0ff');
+  const results = world.race.results;
+  const podiumTop = y + 34 * u;
+  const steps = [
+    { place: 2, column: 0, h: 46 * u },
+    { place: 1, column: 1, h: 62 * u },
+    { place: 3, column: 2, h: 38 * u },
+  ];
+  const stepWidth = (width - 40 * u) / 3;
+  const baseY = podiumTop + 70 * u;
+  for (let i = 0; i < steps.length; i += 1) {
+    const step = steps[i];
+    const entry = results[step.place - 1];
+    if (entry === undefined) continue;
+    const kart = entry.kart;
+    const sx = x + 14 * u + step.column * (stepWidth + 6 * u);
+    ctx.fillStyle = 'rgba(255,255,255,0.09)';
+    ctx.fillRect(sx, baseY - step.h, stepWidth, step.h);
+    ctx.fillStyle = kart.color;
+    ctx.fillRect(sx, baseY - step.h, stepWidth, 7 * u);
+    hudText(ctx, ordinal(step.place), sx + 10 * u, baseY - step.h + 22 * u, 32 * u, '#ffe94d');
+    ctx.fillStyle = kart.color;
+    ctx.beginPath();
+    ctx.arc(sx + stepWidth - 24 * u, baseY - step.h + 22 * u, 13 * u, 0, Math.PI * 2);
+    ctx.fill();
+    hudText(ctx, `${kart.number}`, sx + stepWidth - 24 * u, baseY - step.h + 22 * u, 32 * u, '#101722', { align: 'center' });
+  }
+  const tableTop = y + 120 * u;
+  const columnWidth = (width - 32 * u) / 2;
+  for (let i = 0; i < results.length; i += 1) {
+    const entry = results[i];
+    const column = i < 6 ? 0 : 1;
+    const row = i % 6;
+    const tx = x + 16 * u + column * columnWidth;
+    const ty = tableTop + row * 31 * u;
+    ctx.fillStyle = entry.kart.color;
+    ctx.fillRect(tx, ty - 11 * u, 6 * u, 22 * u);
+    hudText(ctx, `${entry.place} #${entry.kart.number} ${entry.kart.short}`, tx + 12 * u, ty, 32 * u, entry.kart.isPlayer ? '#ffe94d' : '#ffffff');
+  }
+  const cupTop = y + 318 * u;
+  hudText(ctx, `CUP ${track.cup + 1} STANDINGS`, x + 16 * u, cupTop, 32 * u, '#ffe94d');
+  const standings = cupStandings(world);
+  for (let i = 0; i < Math.min(4, standings.length); i += 1) {
+    const row = standings[i];
+    hudText(ctx, `#${row.kart.number} ${row.points}`, x + 16 * u + i * 132 * u, cupTop + 32 * u, 32 * u, '#ffffff');
+  }
+}
+
+/** A capture-mode caption: plain words saying what the frame shows, on a dark band. */
+export function drawCaption(ctx, world, lines) {
+  const u = world.width / 1280;
+  const height = (lines.length * 32 + 14) * u;
+  const y = world.height - height;
+  ctx.fillStyle = 'rgba(4,7,16,0.92)';
+  ctx.fillRect(0, y, world.width, height);
+  ctx.strokeStyle = 'rgba(142,240,255,0.5)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, y);
+  ctx.lineTo(world.width, y);
+  ctx.stroke();
+  for (let i = 0; i < lines.length; i += 1) {
+    hudText(ctx, lines[i], 14 * u, y + 18 * u + i * 32 * u, 32 * u, '#ffffff');
+  }
+}
+
+/** The whole HUD for a race frame. */
+export function drawHud(ctx, world, options = {}) {
+  const u = world.width / 1280;
+  const captionLines = options.caption || [];
+  const captionHeight = captionLines.length > 0 ? (captionLines.length * 32 + 14) * u : 0;
+  const bottom = world.height - captionHeight;
+  drawLapBand(ctx, world, 14 * u, 12 * u, u);
+  if (options.position !== false) drawPositionBand(ctx, world, world.width - 258 * u, 12 * u, u);
+  if (options.items !== false) drawItemSlot(ctx, world, 14 * u, bottom - 118 * u, u);
+  if (options.minimap !== false) drawMinimap(ctx, world, world.width - 236 * u, bottom - 176 * u, 222 * u, 164 * u, u);
+  drawStatusLabels(ctx, world, options.statusX === undefined ? world.width / 2 : options.statusX, 46 * u, u);
+  if (options.gauge !== false) drawPaintGauge(ctx, world, options.gaugeX === undefined ? world.width / 2 : options.gaugeX, bottom - 70 * u, u);
+  if (options.order === true) drawOrderPanel(ctx, world, 14 * u, 156 * u, u);
+  drawCountdown(ctx, world);
+  drawInkOverlay(ctx, world);
+  for (let i = 0; i < world.toasts.length; i += 1) {
+    hudText(ctx, world.toasts[i].text, world.width / 2, 170 * u + i * 40 * u, 36 * u, '#ffffff', { align: 'center' });
+  }
+  if (captionLines.length > 0) drawCaption(ctx, world, captionLines);
+}
+
+/** A compact lap badge, for the frame where the cup board takes the left of the screen. */
+export function drawLapBadge(ctx, world, x, y, u) {
+  const track = world.track;
+  const lap = Math.min(world.player.lap, world.race.lapTotal);
+  band(ctx, x, y, 344 * u, 96 * u);
+  hudText(ctx, `LAP ${lap}/${world.race.lapTotal}`, x + 16 * u, y + 32 * u, 44 * u, '#ffe94d');
+  hudText(ctx, `CUP ${track.cup + 1}/4  CIRC ${track.circuit}/8`, x + 16 * u, y + 70 * u, 32 * u, '#8ef0ff');
+}
+
+/** The HUD when a panel covers the left of the frame: lap badge and position at the right. */
+export function drawHudCompact(ctx, world, options = {}) {
+  const u = world.width / 1280;
+  const captionLines = options.caption || [];
+  const captionHeight = captionLines.length > 0 ? (captionLines.length * 32 + 14) * u : 0;
+  const bottom = world.height - captionHeight;
+  drawPositionBand(ctx, world, world.width - 258 * u, 12 * u, u);
+  drawLapBadge(ctx, world, world.width - 358 * u, 140 * u, u);
+  drawItemSlot(ctx, world, world.width - 418 * u, bottom - 118 * u, u);
+  drawStatusLabels(ctx, world, 850 * u, 46 * u, u, 32);
+  drawCountdown(ctx, world);
+  drawInkOverlay(ctx, world);
+  for (let i = 0; i < world.toasts.length; i += 1) {
+    hudText(ctx, world.toasts[i].text, world.width / 2, 170 * u + i * 40 * u, 36 * u, '#ffffff', { align: 'center' });
+  }
+  if (captionLines.length > 0) drawCaption(ctx, world, captionLines);
+}

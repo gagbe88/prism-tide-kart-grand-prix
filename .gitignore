@@ -1,0 +1,6 @@
+# Local build output and tooling, never part of the entry
+out/
+output/
+node_modules/
+.DS_Store
+*.log
