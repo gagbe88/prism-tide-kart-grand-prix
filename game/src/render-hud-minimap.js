@@ -177,16 +177,25 @@ export function drawMinimap(ctx, world, x, y, width, height, u) {
 }
 
 /** The slipstream and paint labels, centred above the pack. */
+/** A label on its own dark band, so it never sits on bright ground. */
+function labelBand(ctx, text, centerX, y, size, u) {
+  const width = textWidth(ctx, text, size) + 26 * u;
+  band(ctx, centerX - width / 2, y - size * 0.62, width, size * 1.24, 0.72);
+}
+
 export function drawStatusLabels(ctx, world, centerX, top, u, size = 38) {
   const kart = world.player;
   let y = top;
   if (kart.slipstream) {
+    labelBand(ctx, 'SLIPSTREAM +50%', centerX, y, size * u, u);
     hudText(ctx, 'SLIPSTREAM +50%', centerX, y, size * u, '#ffe94d', { align: 'center' });
     y += (size + 4) * u;
   }
   if (kart.paintEffect === 'own') {
+    labelBand(ctx, 'OWN PAINT +18%', centerX, y, 32 * u, u);
     hudText(ctx, 'OWN PAINT +18%', centerX, y, 32 * u, '#8ef0ff', { align: 'center' });
   } else if (kart.paintEffect === 'rival') {
+    labelBand(ctx, 'RIVAL PAINT -28%', centerX, y, 32 * u, u);
     hudText(ctx, 'RIVAL PAINT -28%', centerX, y, 32 * u, '#ff7a8a', { align: 'center' });
   }
 }
@@ -237,7 +246,9 @@ export function drawCountdown(ctx, world) {
     label = 'GO!';
   }
   if (label === '') return;
-  hudText(ctx, label, world.width / 2, world.height * 0.17, 104 * u, label === 'GO!' ? '#8ef0ff' : '#ffe94d', { align: 'center', stroke: 'rgba(5,8,16,0.95)' });
+  const size = 104 * u;
+  labelBand(ctx, label, world.width / 2, world.height * 0.17, size, u);
+  hudText(ctx, label, world.width / 2, world.height * 0.17, size, label === 'GO!' ? '#8ef0ff' : '#ffe94d', { align: 'center', stroke: 'rgba(5,8,16,0.95)' });
 }
 
 /** One small track thumbnail: its own outline and colours, with its circuit number. */
