@@ -8,7 +8,7 @@ This is my entry in the make.fun best kart racer game contest, slug best-kart-ra
 
 ## Play it
 
-Open game/index.html from any static server, for example `npx serve game`, and it plays with the keyboard and the mouse. Arrows or WASD drive, shift or the left mouse button drifts, space or the right mouse button uses the held item, Enter starts a race, the digits 1 to 8 pick a circuit, and a click on a track thumbnail starts that circuit. R restarts the race.
+Open game/index.html from any static server, for example `npx serve game`, and it plays with the keyboard and the mouse. Arrows or WASD drive, shift or the left mouse button drifts, space or the right mouse button uses the held item, Enter starts a race, the digits 1 to 8 pick a circuit, and a click on a track thumbnail starts that circuit. R restarts the race. You win a race by crossing the checkered finish line first after three laps, and the results table and the cup standings record where every kart finished.
 
 ## Hand it in
 
