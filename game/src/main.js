@@ -1,6 +1,6 @@
 // Prism Tide Kart Grand Prix: the page's entry point. It builds the eight circuits and the world
 // they race in, runs the fixed simulation step, draws the world and the HUD, and reads the keyboard
-// and the mouse. A capture URL (?shot=cover|grid|items|finish&seed=7) stages one deterministic frame
+// and the mouse. A capture URL (?shot=cover|title|race|results&seed=7) stages one deterministic frame
 // of the same code through screenshots-capture.js and freezes it there.
 
 import { TRACKS, buildTrack, seededRandom } from './tracks-eight-circuits-four-cups.js';
