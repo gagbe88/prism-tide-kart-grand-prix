@@ -327,7 +327,7 @@ export function drawTitleScreen(ctx, world) {
   const panelX = 22 * u;
   const panelY = 112 * u;
   const panelW = world.width * 0.52;
-  const panelH = world.height - panelY - 10 * u;
+  const panelH = Math.min(world.height - panelY - 10 * u, 470 * u);
   drawSelectPanel(ctx, world, panelX, panelY, panelW, panelH, u, true, 2);
   const sideX = panelX + panelW + 14 * u;
   const sideW = world.width - sideX - 22 * u;
