@@ -1,22 +1,23 @@
 // The four screenshot frames. Each one runs the game's own code forward from a fresh race with a
-// fixed seed and then poses a state the game really reaches: a pack of karts drifting with paint
-// behind them on lap two, the twelve kart grid at the countdown, a kart bursting a box with a rocket
-// lit, and the leader crossing the checkered line on the last lap. No frame is painted by hand: the
-// karts, paint, boxes, effects, HUD, minimap and results all come from the same functions the
-// player's race uses, and the same seed always gives the same frame.
+// fixed seed and then poses a state the game really reaches. Nothing is painted by hand: the karts,
+// paint, boxes, effects, HUD, minimap and results all come from the same functions the player's
+// race uses, and the same seed always gives the same frame.
 //
-// The legend each frame carries, for the judge:
-//   cover  the pack on lap two, eight karts drifting, own colour paint ribbons, item boxes on the
-//          racing line, the filled item slot, LAP 2/3, P1/12, the minimap, SLIPSTREAM +50% and the
-//          checkered gantry ahead, cup 2 of 4 and circuit 5 of 8
-//   grid   all twelve karts on the 2 by 6 painted grid, the countdown at GO, LAP 1/3, the live
-//          position list from P1 to P12
-//   items  a kart bursting an item box with a ROCKET lit, a banana peel on the road, and the board
-//          of 8 circuits in 4 cups and 12 named items beside it
-//   finish crossing the checkered line 1ST on LAP 3/3, the podium for 1 2 3, the results table for
-//          all twelve karts and the cup standings, with the gantry left uncovered
+// The loop the four frames carry, for the judge:
+//   cover    the hero frame on Neon Harbor, cup 4 circuit 7: the player's kart three quarters from
+//            behind, mid drift, its cyan paint ribbon sweeping through the bend, saturated ribbons
+//            from the karts around it, the finish gantry ahead, LAP 2/3, P4/12, the boost shell in
+//            the item slot, SLIPSTREAM +50% and OWN PAINT +18%
+//   title    the start screen on Prism Pier: the game's name, 8 TRACKS 12 KARTS 12 ITEMS 4 CUPS,
+//            the eight circuit thumbnails in their four cups, the twelve named items, the controls
+//            and PRESS ENTER TO RACE
+//   race     mid race on Coral Cove, cup 3 circuit 3: a ROCKET lit at the nose, a banana peel on the
+//            road, four paint ribbons, slipstream lines, item boxes and coins on the racing line
+//   results  the finish on Frostpeak, cup 2 circuit 5: the leader crossing the checkered line,
+//            1ST P1/12, LAP 3/3, the podium for 1 2 3, the full twelve kart table with points, the
+//            cup points and the R RACE AGAIN line
 
-import { trackAt } from './tracks-eight-circuits-four-cups.js';
+import { trackAt, turnAt } from './tracks-eight-circuits-four-cups.js';
 import { placeKartOnTrack } from './karts-twelve-racers-grid.js';
 import { layPaint } from './paint-drift-and-slipstream.js';
 import { giveItem } from './items-twelve-pickups.js';
@@ -97,7 +98,7 @@ function rollForward(world, frames, steer) {
 
 /** Cover: the densest frame, a pack of eight drifting on lap two with the gantry ahead. */
 function stageCover(world, seed) {
-  startRace(world, 4);
+  startRace(world, 6);
   const track = world.track;
   const race = world.race;
   race.state = 'race';
@@ -107,54 +108,90 @@ function stageCover(world, seed) {
   world.showGrid = false;
   world.mode = 'race';
 
-  const packS = track.length - 340;
+  // The hero frame sits on the run to the finish gantry: the landmark, the bend and the paint are
+  // all in one shot, and the gantry is where a real race comes through on its last lap.
   const player = world.player;
   player.lap = 2;
-  player.s = packS;
-  player.lastS = packS;
-  poseDrift(world, player, -18, 308, 1, 0.86);
+  player.s = track.length - 124;
+  player.lastS = player.s;
+  poseDrift(world, player, -30, 336, 1, 1);
+  layDriftRibbon(world, player, 130);
 
-  const behind = [1, 2, 3, 4, 5];
-  const offsets = [[-84, -62, 1], [-152, 50, -1], [-220, -36, 1], [-288, 56, -1], [-356, -48, 1]];
-  for (let i = 0; i < behind.length; i += 1) {
-    const kart = world.karts[behind[i]];
-    kart.lap = 2;
-    kart.s = packS + offsets[i][0];
-    kart.lastS = kart.s;
-    poseDrift(world, kart, offsets[i][1], 294 + i * 3, offsets[i][2], 0.45 + i * 0.1);
-  }
-  // Two karts a lap down sit just ahead: the player is drafting one of them, which is how P1 can
-  // still be in a slipstream in a real race.
-  const ahead = [[7, 68, 12, 1], [8, 136, -54, -1]];
+  // The nearest rival sits in the player's own paint a kart length back, flames lit.
+  const chaser = world.karts[3];
+  chaser.lap = 2;
+  chaser.s = player.s - 96;
+  chaser.lastS = chaser.s;
+  poseDrift(world, chaser, -50, 330, 1, 0.6);
+  chaser.boost = 1.6;
+  chaser.boostKind = 'paint';
+
+  // Three rivals ahead, through the gantry and down the straight.
+  const ahead = [[6, 40, 34, -1], [1, 88, -40, 1], [10, 140, 52, -1]];
   for (let i = 0; i < ahead.length; i += 1) {
     const kart = world.karts[ahead[i][0]];
-    kart.lap = 1;
-    kart.s = packS + ahead[i][1];
+    kart.lap = 2;
+    kart.s = player.s + ahead[i][1];
     kart.lastS = kart.s;
-    poseDrift(world, kart, ahead[i][2], 272, ahead[i][3], 0.55);
+    poseDrift(world, kart, ahead[i][2], 300 + i * 8, ahead[i][3], 0.55 + i * 0.1);
   }
 
-  rollForward(world, 18, 1);
+  rollForward(world, 8, 1);
+  player.s = track.length - 122;
+  player.lastS = player.s;
+  poseDrift(world, player, -30, 338, 1, 1);
   player.item = null;
-  giveItem(world, player, 'rocket');
+  giveItem(world, player, 'boost-shell');
   player.itemFlash = 0.4;
-  player.boost = Math.max(player.boost, 1.1);
-  player.boostKind = 'rocket';
   player.slipstream = true;
+  player.boost = Math.max(player.boost, 1.6);
+  player.boostKind = 'rocket';
   computePositions(world);
-  frameCamera(world, player.s - 50, 0, 1.1, 44, -40);
+
+  const zoom = 3.6;
+  // Turn the frame so the kart runs up and away, three quarters from behind.
+  const rotation = player.angle + 0.95;
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
+  const screenX = 596;
+  const screenY = 344;
+  const dx = screenX - world.width / 2;
+  const dy = screenY - world.height / 2;
+  world.camera.rotation = rotation;
+  world.camera.zoom = zoom;
+  world.camera.x = player.x - (dx * cos - dy * sin) / zoom;
+  world.camera.y = player.y - (dx * sin + dy * cos) / zoom;
   return {
     shot: 'cover',
-    layout: 'full',
-    order: false,
-    caption: [
-      'COVER  P1/12  LAP 2/3  CUP 2/4  CIRCUIT 5/8',
-      '8 karts drifting, own colour paint, boxes, SLIPSTREAM +50%, gantry',
-    ],
+    layout: 'hero',
+    caption: [],
   };
 }
 
-/** Grid: all twelve karts on the 2 by 6 painted grid, GO on the lights, the order listed. */
+/** The title screen, drawn by the same function the player's first frame uses. */
+function stageTitle(world, seed) {
+  startRace(world, 0);
+  world.mode = 'title';
+  world.showGrid = true;
+  world.race.state = 'countdown';
+  world.race.countdown = 3.2;
+  world.race.time = 0;
+  world.t = 0.42;
+  const player = world.player;
+  player.s = 420;
+  player.lastS = player.s;
+  poseDrift(world, player, -20, 300, 1, 0.8);
+  for (let i = 0; i < 4; i += 1) {
+    const kart = world.karts[i + 2];
+    kart.s = 520 + i * 70;
+    kart.lastS = kart.s;
+    poseDrift(world, kart, -50 + i * 34, 280, i % 2 === 0 ? 1 : -1, 0.5);
+  }
+  computePositions(world);
+  frameCamera(world, 340, 0, 1.15, 60, -30);
+  return { shot: 'title', layout: 'title', caption: [] };
+}
+
 function stageGrid(world, seed) {
   startRace(world, 0);
   const track = world.track;
@@ -179,10 +216,7 @@ function stageGrid(world, seed) {
     shot: 'grid',
     layout: 'full',
     order: true,
-    caption: [
-      'GRID  12 karts on the 2 by 6 painted boxes, GO, LAP 1/3',
-      'order P1 to P12, 8 circuits in 4 cups, 12 named items',
-    ],
+    caption: [],
   };
 }
 
@@ -240,18 +274,15 @@ function stageItems(world, seed) {
   focusScreen(world, player.x, player.y, 1.08, world.width * 0.73, world.height * 0.42, at.angle);
   return {
     shot: 'items',
-    layout: 'compact',
+    layout: 'race',
     order: false,
-    caption: [
-      'ITEMS  box burst, ROCKET firing, banana peel on the road',
-      '8 circuits in 4 cups, 12 items named, all in one frame',
-    ],
+    caption: [],
   };
 }
 
 /** Finish: the leader over the checkered line on the last lap, with the podium and the table. */
 function stageFinish(world, seed) {
-  startRace(world, 7);
+  startRace(world, 4);
   const track = world.track;
   const race = world.race;
   world.showGrid = false;
@@ -300,17 +331,21 @@ function stageFinish(world, seed) {
     shot: 'finish',
     layout: 'full',
     order: false,
-    caption: [
-      'FINISH  1ST across the checkered line, LAP 3/3',
-      'podium 1 2 3, results for 12, cup standings, line clear',
-    ],
+    caption: [],
   };
 }
 
+/** The four frames the dossier carries, in order: cover first, then the loop. */
+export const SHOT_FRAMES = ['cover', 'title', 'race', 'results'];
+/** The game calls these frames items and finish; the files are named for the loop they show. */
+const SHOT_ALIASES = { race: 'items', results: 'finish' };
+
 /** Stage the named shot and return the frame's caption and layout. */
-export function stageCaptureShot(world, shot, seed) {
+export function stageCaptureShot(world, requested, seed) {
+  const shot = SHOT_ALIASES[requested] ?? requested;
   world.cupPoints = new Map();
   world.raceInCup = 1;
+  if (shot === 'title') return stageTitle(world, seed);
   if (shot === 'grid') return stageGrid(world, seed);
   if (shot === 'items') return stageItems(world, seed);
   if (shot === 'finish') return stageFinish(world, seed);

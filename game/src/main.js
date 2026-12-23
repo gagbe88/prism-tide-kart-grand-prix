@@ -6,7 +6,7 @@
 import { TRACKS, buildTrack, seededRandom } from './tracks-eight-circuits-four-cups.js';
 import { startRace, stepWorld, STEP, BASE_ZOOM } from './simulate-race-step.js';
 import { drawWorld } from './render-track-world.js';
-import { drawHud, drawHudCompact, drawTitleScreen, drawResultsPanel, drawFinishBanner, drawSelectPanel } from './render-hud-minimap.js';
+import { drawHud, drawHudCompact, drawHeroHud, drawTitleScreen, drawResultsPanel, drawFinishBanner, drawSelectPanel } from './render-hud-minimap.js';
 import { stageCaptureShot } from './screenshots-capture.js';
 
 /** A world with no race yet: eight circuits built, the title screen up. */
@@ -68,6 +68,7 @@ export function renderWorld(world) {
     drawTitleScreen(ctx, world);
     return;
   }
+
   const capture = world.capture;
   const caption = capture === null ? [] : capture.caption;
   const u = world.width / 1280;
@@ -76,6 +77,8 @@ export function renderWorld(world) {
     drawHud(ctx, world, { caption, position: false, minimap: false });
     drawFinishBanner(ctx, world, 396 * u, 12 * u, 296 * u, u);
     drawResultsPanel(ctx, world, world.width - 574 * u, 8 * u, 560 * u, world.height - 14 * u - captionHeight, u);
+  } else if (capture !== null && capture.layout === 'hero') {
+    drawHeroHud(ctx, world);
   } else if (capture !== null && capture.layout === 'compact') {
     drawHudCompact(ctx, world, { caption });
     drawSelectPanel(ctx, world, 14 * u, 8 * u, 628 * u, world.height - captionHeight - 14 * u, u, true);

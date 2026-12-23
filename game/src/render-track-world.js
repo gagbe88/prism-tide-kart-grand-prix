@@ -87,6 +87,55 @@ function groundPatches(track) {
   return patches;
 }
 
+/** Lit specks across the ground, seeded once per circuit, so no frame has a flat empty field. */
+function groundLights(track) {
+  if (track.groundLights !== undefined) return track.groundLights;
+  const lights = [];
+  const { minX, maxX, minY, maxY } = track.bounds;
+  let seed = 0x2c71 + track.index * 613;
+  const next = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  for (let i = 0; i < 1400; i += 1) {
+    lights.push({
+      x: minX - 300 + next() * (maxX - minX + 600),
+      y: minY - 300 + next() * (maxY - minY + 600),
+      r: 2 + next() * 5,
+      alpha: 0.18 + next() * 0.4,
+    });
+  }
+  track.groundLights = lights;
+  return lights;
+}
+
+/** Asphalt grain: dry flecks and worn patches inside the road, seeded once per circuit. */
+function roadSpecks(track) {
+  if (track.roadSpecks !== undefined) return track.roadSpecks;
+  const specks = [];
+  const samples = track.xs.length;
+  let seed = 0x9d13 + track.index * 449;
+  const next = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  for (let i = 0; i < 1600; i += 1) {
+    const n = Math.floor(next() * samples);
+    const lateral = (next() - 0.5) * 1.9 * track.halfWidth;
+    specks.push({
+      x: track.xs[n] + track.nx[n] * lateral,
+      y: track.ys[n] + track.ny[n] * lateral,
+      w: 5 + next() * 20,
+      h: 3 + next() * 9,
+      angle: next() * Math.PI,
+      light: next() > 0.55,
+      alpha: 0.05 + next() * 0.12,
+    });
+  }
+  track.roadSpecks = specks;
+  return specks;
+}
+
 /** Ground first: the theme's colour, its soft patches, then the scenery that never sits on the road. */
 export function drawGround(ctx, world, view) {
   const track = world.track;
@@ -103,12 +152,22 @@ export function drawGround(ctx, world, view) {
     ctx.ellipse(patch.x, patch.y, patch.rx, patch.ry, patch.angle, 0, Math.PI * 2);
     ctx.fill();
   }
+  const lights = groundLights(track);
+  for (let i = 0; i < lights.length; i += 1) {
+    const light = lights[i];
+    if (!inView(view, light.x, light.y, 40)) continue;
+    ctx.globalAlpha = light.alpha;
+    ctx.fillStyle = palette.accent;
+    ctx.beginPath();
+    ctx.arc(light.x, light.y, light.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.globalAlpha = 1;
   drawProps(ctx, world, view);
 }
 
 /** The circuit's road: a dark shoulder, a curb ring, the asphalt, then its dashed curb stones. */
-export function drawRoad(ctx, world) {
+export function drawRoad(ctx, world, view) {
   const track = world.track;
   const palette = track.palette;
   const half = track.halfWidth;
@@ -146,6 +205,22 @@ export function drawRoad(ctx, world) {
       ctx.stroke();
     }
   }
+
+  // Asphalt grain: worn patches and dry flecks that stay inside the road.
+  const specks = roadSpecks(track);
+  ctx.save();
+  ctx.clip(path);
+  for (let i = 0; i < specks.length; i += 1) {
+    const speck = specks[i];
+    if (!inView(view, speck.x, speck.y, 30)) continue;
+    ctx.globalAlpha = speck.alpha;
+    ctx.fillStyle = speck.light ? '#dfe6f2' : '#11141c';
+    ctx.beginPath();
+    ctx.ellipse(speck.x, speck.y, speck.w, speck.h, speck.angle, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
 
   // The asphalt's own grain: a faint centre line of lighter marks.
   ctx.strokeStyle = 'rgba(255,255,255,0.06)';
@@ -253,6 +328,9 @@ export function drawPaint(ctx, world, view) {
   const minRow = Math.max(0, Math.floor((view.y0 - field.originY) / cell));
   const maxRow = Math.min(field.rows - 1, Math.ceil((view.y1 - field.originY) / cell));
   if (maxColumn < minColumn || maxRow < minRow) return;
+  // Cells are laid as overlapping discs rather than squares, so a drift leaves a smooth ribbon
+  // instead of a staircase of tiles, and a fresh ribbon keeps a wet looking sheen down its middle.
+  const radius = cell * 0.82;
   const buckets = new Map();
   for (let row = minRow; row <= maxRow; row += 1) {
     const base = row * field.cols;
@@ -264,10 +342,16 @@ export function drawPaint(ctx, world, view) {
       if (alpha <= 0.02) continue;
       let bucket = buckets.get(owner);
       if (bucket === undefined) {
-        bucket = { alpha, rects: [] };
+        bucket = { alpha, path: new Path2D(), top: Infinity, bottom: -Infinity };
         buckets.set(owner, bucket);
       }
-      bucket.rects.push(field.originX + column * cell, field.originY + row * cell);
+      if (alpha > bucket.alpha) bucket.alpha = alpha;
+      const cx = field.originX + (column + 0.5) * cell;
+      const cy = field.originY + (row + 0.5) * cell;
+      if (cy < bucket.top) bucket.top = cy;
+      if (cy > bucket.bottom) bucket.bottom = cy;
+      bucket.path.moveTo(cx + radius, cy);
+      bucket.path.arc(cx, cy, radius, 0, Math.PI * 2);
     }
   }
   buckets.forEach((bucket, owner) => {
@@ -275,11 +359,17 @@ export function drawPaint(ctx, world, view) {
     if (kart === undefined) return;
     ctx.globalAlpha = bucket.alpha;
     ctx.fillStyle = kart.color;
-    for (let i = 0; i < bucket.rects.length; i += 2) {
-      ctx.fillRect(bucket.rects[i] - 0.5, bucket.rects[i + 1] - 0.5, cell + 1, cell + 1);
-    }
+    ctx.fill(bucket.path);
+    // A sheen across the ribbon, so wet paint reads as a surface rather than flat colour.
+    const sheen = ctx.createLinearGradient(0, bucket.top - radius, 0, bucket.bottom + radius);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.42)');
+    sheen.addColorStop(0.42, 'rgba(255,255,255,0.06)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.16)');
+    ctx.globalAlpha = bucket.alpha;
+    ctx.fillStyle = sheen;
+    ctx.fill(bucket.path);
+    ctx.globalAlpha = 1;
   });
-  ctx.globalAlpha = 1;
 }
 
 /** Themed scenery, one small drawing per kind. */
@@ -969,7 +1059,7 @@ export function drawWorld(ctx, world) {
   ctx.save();
   applyCamera(ctx, world);
   drawGround(ctx, world, view);
-  drawRoad(ctx, world);
+  drawRoad(ctx, world, view);
   drawFinishGantry(ctx, world);
   if (world.showGrid) drawGridBoxes(ctx, world);
   drawPaint(ctx, world, view);

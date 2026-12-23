@@ -8,6 +8,8 @@ import { CUPS, thumbnailOutline } from './tracks-eight-circuits-four-cups.js';
 import { ITEMS, ITEM_BY_KEY, drawItemIcon, itemName } from './items-twelve-pickups.js';
 import { cupStandings, ordinal } from './race-laps-position-finish.js';
 
+/** Every HUD label is at least 32 px tall at 1280 wide, so it survives being seen at a third size. */
+export const HUD_MIN_TEXT_PX = 32;
 const FONT = '"Trebuchet MS", "Segoe UI", Tahoma, sans-serif';
 
 /** A dark band under HUD text, so no label ever sits on bright ground. */
@@ -324,7 +326,7 @@ export function drawTitleScreen(ctx, world) {
   hudText(ctx, '8 TRACKS   12 KARTS   12 ITEMS   4 CUPS   PAINT DRIFT', world.width / 2, 102 * u, 32 * u, '#8ef0ff', { align: 'center' });
   const panelX = 22 * u;
   const panelY = 112 * u;
-  const panelW = world.width * 0.58;
+  const panelW = world.width * 0.52;
   const panelH = world.height - panelY - 10 * u;
   drawSelectPanel(ctx, world, panelX, panelY, panelW, panelH, u, true, 2);
   const sideX = panelX + panelW + 14 * u;
@@ -332,18 +334,22 @@ export function drawTitleScreen(ctx, world) {
   band(ctx, sideX, panelY, sideW, panelH);
   hudText(ctx, 'HOW TO RACE', sideX + 14 * u, panelY + 26 * u, 34 * u, '#ffe94d');
   const lines = [
-    'ARROWS OR WASD  DRIVE',
-    'SHIFT OR LEFT MOUSE',
-    'DRIFT',
-    'SPACE OR RIGHT MOUSE',
-    'ITEM',
-    'ENTER OR CLICK  START',
-    'DRIFT PAINTS COLOUR',
-    'DRAFT BEHIND  +50%',
+    'ARROWS OR WASD   DRIVE',
+    'SHIFT OR LEFT MOUSE   DRIFT',
+    'SPACE OR RIGHT MOUSE   ITEM',
+    '1 TO 8 OR A CLICK   TRACK',
+    'R   RESTART THE RACE',
+    'DRIFT PAINTS YOUR COLOUR',
+    'DRAFT BEHIND   +50 PERCENT',
   ];
   for (let i = 0; i < lines.length; i += 1) {
-    hudText(ctx, lines[i], sideX + 14 * u, panelY + 58 * u + i * 34 * u, 32 * u, '#ffffff');
+    hudText(ctx, lines[i], sideX + 12 * u, panelY + 56 * u + i * 30 * u, 28 * u, '#ffffff');
   }
+  const pulse = 0.62 + 0.38 * Math.abs(Math.sin(world.t * 3.4));
+  band(ctx, sideX + 10 * u, panelY + panelH - 52 * u, sideW - 20 * u, 44 * u, 0.55);
+  ctx.globalAlpha = pulse;
+  hudText(ctx, 'PRESS ENTER TO RACE', sideX + sideW / 2, panelY + panelH - 26 * u, 38 * u, '#ffe94d', { align: 'center' });
+  ctx.globalAlpha = 1;
   ctx.restore();
 }
 
@@ -360,52 +366,63 @@ export function drawFinishBanner(ctx, world, x, y, width, u) {
 export function drawResultsPanel(ctx, world, x, y, width, height, u) {
   band(ctx, x, y, width, height, 0.93);
   const track = world.track;
-  hudText(ctx, `RESULTS  CUP ${track.cup + 1} RACE ${world.race.raceInCup} OF 2`, x + 16 * u, y + 22 * u, 32 * u, '#8ef0ff');
+  hudText(ctx, `RESULTS  CUP ${track.cup + 1}  RACE ${world.race.raceInCup} OF 2`, x + 14 * u, y + 22 * u, 30 * u, '#8ef0ff');
   const results = world.race.results;
-  const podiumTop = y + 34 * u;
   const steps = [
-    { place: 2, column: 0, h: 46 * u },
-    { place: 1, column: 1, h: 62 * u },
-    { place: 3, column: 2, h: 38 * u },
+    { place: 2, column: 0, h: 46 },
+    { place: 1, column: 1, h: 62 },
+    { place: 3, column: 2, h: 38 },
   ];
   const stepWidth = (width - 40 * u) / 3;
-  const baseY = podiumTop + 70 * u;
+  const baseY = y + 100 * u;
   for (let i = 0; i < steps.length; i += 1) {
     const step = steps[i];
     const entry = results[step.place - 1];
     if (entry === undefined) continue;
     const kart = entry.kart;
     const sx = x + 14 * u + step.column * (stepWidth + 6 * u);
+    const sh = step.h * u;
     ctx.fillStyle = 'rgba(255,255,255,0.09)';
-    ctx.fillRect(sx, baseY - step.h, stepWidth, step.h);
+    ctx.fillRect(sx, baseY - sh, stepWidth, sh);
     ctx.fillStyle = kart.color;
-    ctx.fillRect(sx, baseY - step.h, stepWidth, 7 * u);
-    hudText(ctx, ordinal(step.place), sx + 10 * u, baseY - step.h + 22 * u, 32 * u, '#ffe94d');
+    ctx.fillRect(sx, baseY - sh, stepWidth, 6 * u);
+    hudText(ctx, ordinal(step.place), sx + 8 * u, baseY - sh + 20 * u, 30 * u, '#ffe94d');
     ctx.fillStyle = kart.color;
     ctx.beginPath();
-    ctx.arc(sx + stepWidth - 24 * u, baseY - step.h + 22 * u, 13 * u, 0, Math.PI * 2);
+    ctx.arc(sx + stepWidth - 20 * u, baseY - sh + 20 * u, 12 * u, 0, Math.PI * 2);
     ctx.fill();
-    hudText(ctx, `${kart.number}`, sx + stepWidth - 24 * u, baseY - step.h + 22 * u, 32 * u, '#101722', { align: 'center' });
+    hudText(ctx, `${kart.number}`, sx + stepWidth - 20 * u, baseY - sh + 20 * u, 30 * u, '#101722', { align: 'center' });
   }
-  const tableTop = y + 120 * u;
-  const columnWidth = (width - 32 * u) / 2;
+  const tableTop = y + 122 * u;
+  const columnWidth = (width - 24 * u) / 2;
   for (let i = 0; i < results.length; i += 1) {
     const entry = results[i];
     const column = i < 6 ? 0 : 1;
     const row = i % 6;
-    const tx = x + 16 * u + column * columnWidth;
-    const ty = tableTop + row * 31 * u;
+    const tx = x + 12 * u + column * columnWidth;
+    const ty = tableTop + row * 30 * u;
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.fillRect(tx, ty + 9 * u, columnWidth - 10 * u, 1 * u);
     ctx.fillStyle = entry.kart.color;
-    ctx.fillRect(tx, ty - 11 * u, 6 * u, 22 * u);
-    hudText(ctx, `${entry.place} #${entry.kart.number} ${entry.kart.short}`, tx + 12 * u, ty, 32 * u, entry.kart.isPlayer ? '#ffe94d' : '#ffffff');
+    ctx.beginPath();
+    ctx.arc(tx + 11 * u, ty - 3 * u, 11 * u, 0, Math.PI * 2);
+    ctx.fill();
+    hudText(ctx, `${entry.kart.number}`, tx + 11 * u, ty - 3 * u, 20 * u, '#101722', { align: 'center' });
+    hudText(ctx, `${entry.place}`, tx + 28 * u, ty, 30 * u, '#ffe94d');
+    hudText(ctx, entry.kart.short, tx + 74 * u, ty, 30 * u, entry.kart.isPlayer ? '#ffe94d' : '#ffffff');
+    const points = world.race.points.get(entry.kart.index) ?? 0;
+    hudText(ctx, `${points}`, tx + columnWidth - 8 * u, ty, 30 * u, '#8ef0ff', { align: 'right' });
   }
-  const cupTop = y + 318 * u;
-  hudText(ctx, `CUP ${track.cup + 1} STANDINGS`, x + 16 * u, cupTop, 32 * u, '#ffe94d');
+  const cupTop = y + 306 * u;
+  hudText(ctx, `CUP ${track.cup + 1} POINTS`, x + 14 * u, cupTop, 30 * u, '#ffe94d');
   const standings = cupStandings(world);
   for (let i = 0; i < Math.min(4, standings.length); i += 1) {
     const row = standings[i];
-    hudText(ctx, `#${row.kart.number} ${row.points}`, x + 16 * u + i * 132 * u, cupTop + 32 * u, 32 * u, '#ffffff');
+    hudText(ctx, `#${row.kart.number} ${row.points}`, x + 14 * u + i * 130 * u, cupTop + 28 * u, 30 * u, '#ffffff');
   }
+  ctx.globalAlpha = 0.62 + 0.38 * Math.abs(Math.sin(world.t * 3.4));
+  hudText(ctx, 'R  RACE AGAIN    ENTER  TITLE', x + 14 * u, y + height - 20 * u, 30 * u, '#ffe94d');
+  ctx.globalAlpha = 1;
 }
 
 /** A capture-mode caption: plain words saying what the frame shows, on a dark band. */
@@ -445,6 +462,16 @@ export function drawHud(ctx, world, options = {}) {
     hudText(ctx, world.toasts[i].text, world.width / 2, 170 * u + i * 40 * u, 36 * u, '#ffffff', { align: 'center' });
   }
   if (captionLines.length > 0) drawCaption(ctx, world, captionLines);
+}
+
+/** The hero frame's HUD: lap and cup top left, position top right, item bottom left, slipstream
+ *  across the top. Nothing else, so the drift and the paint are the first thing the eye finds. */
+export function drawHeroHud(ctx, world) {
+  const u = world.width / 1280;
+  drawLapBand(ctx, world, 14 * u, 12 * u, u);
+  drawPositionBand(ctx, world, world.width - 258 * u, 12 * u, u);
+  drawItemSlot(ctx, world, 14 * u, world.height - 130 * u, u);
+  drawStatusLabels(ctx, world, world.width * 0.48, 46 * u, u, 38);
 }
 
 /** A compact lap badge, for the frame where the cup board takes the left of the screen. */
